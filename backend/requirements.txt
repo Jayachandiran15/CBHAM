@@ -1,0 +1,48 @@
+# Core API & Server
+fastapi>=0.115.0
+uvicorn[standard]>=0.32.0
+pydantic>=2.10.0
+pydantic-settings>=2.7.0
+email-validator>=2.2.0
+python-dotenv>=1.0.1
+python-multipart>=0.0.18
+websockets>=14.0
+
+# Database & Migrations
+SQLAlchemy>=2.0.36
+alembic>=1.14.0
+psycopg2-binary>=2.9.10
+
+# Authentication & Security
+PyJWT>=2.10.0
+argon2-cffi>=23.1.0
+
+# LLM Integrations & HTTP
+openai>=1.58.0
+google-genai>=1.0.0
+httpx>=0.28.0
+tenacity>=9.0.0
+
+# Vector DB, Knowledge Graph & Async Workers
+qdrant-client>=1.12.0
+neo4j>=5.27.0
+redis>=5.2.0
+celery>=5.4.0
+
+# AI / ML & Statistical Analysis
+numpy>=2.0.0
+scipy>=1.14.0
+scikit-learn>=1.6.0
+pandas>=2.2.0
+torch>=2.5.0
+transformers>=4.47.0
+sentence-transformers>=3.3.0
+spacy>=3.8.0
+
+# Reporting & Logging
+reportlab>=4.2.5
+python-json-logger>=3.2.0
+
+# Testing
+pytest>=8.3.0
+pytest-asyncio>=0.24.0

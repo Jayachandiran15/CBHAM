@@ -1,0 +1,75 @@
+from pathlib import Path
+from typing import List
+from pydantic import field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+ROOT_DIR = Path(__file__).resolve().parents[3]
+
+
+class Settings(BaseSettings):
+    """Application settings loaded from environment variables."""
+
+    model_config = SettingsConfigDict(
+        env_file=str(ROOT_DIR / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    APP_NAME: str = "CBHAM - Cognitive Bias & Hallucination Mapping System"
+    APP_VERSION: str = "0.1.0"
+    APP_ENV: str = "development"
+    DEBUG: bool = True
+    API_V1_PREFIX: str = "/api/v1"
+
+    # Security
+    JWT_SECRET_KEY: str = "dev-only-change-before-production-cbham-secret-key-2026"
+    JWT_ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 7
+    CORS_ORIGINS: str = "http://localhost:3000,http://127.0.0.1:3000"
+
+    # PostgreSQL
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = 5432
+    POSTGRES_USER: str = "cbham"
+    POSTGRES_PASSWORD: str = "cbham_dev_password"
+    POSTGRES_DB: str = "cbham_db"
+    DATABASE_URL: str = (
+        "postgresql+psycopg2://cbham:cbham_dev_password@localhost:5432/cbham_db"
+    )
+
+    # Redis & Celery
+    REDIS_URL: str = "redis://localhost:6379/0"
+    CELERY_BROKER_URL: str = "redis://localhost:6379/1"
+    CELERY_RESULT_BACKEND: str = "redis://localhost:6379/2"
+    CELERY_TASK_ALWAYS_EAGER: bool = True
+
+    # Qdrant
+    QDRANT_URL: str = ""
+    QDRANT_API_KEY: str = ""
+    QDRANT_LOCAL_PATH: str = str(ROOT_DIR / "backend" / "qdrant_data")
+    QDRANT_COLLECTION: str = "cbham_evidence"
+
+    # Neo4j
+    NEO4J_URI: str = "bolt://localhost:7687"
+    NEO4J_USER: str = "neo4j"
+    NEO4J_PASSWORD: str = "cbham_neo4j_password"
+
+    # LLM Providers (Never exposed to frontend)
+    OPENAI_API_KEY: str = ""
+    GEMINI_API_KEY: str = ""
+    LLAMA_API_BASE_URL: str = "https://api.groq.com/openai/v1"
+    LLAMA_API_KEY: str = ""
+    LLAMA_DEFAULT_MODEL: str = "llama-3.3-70b-versatile"
+
+    @field_validator("CORS_ORIGINS", mode="before")
+    @classmethod
+    def normalize_cors(cls, v: str) -> str:
+        return v.strip()
+
+    @property
+    def cors_origin_list(self) -> List[str]:
+        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+
+
+settings = Settings()
