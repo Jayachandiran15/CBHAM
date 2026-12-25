@@ -200,3 +200,69 @@ def test_forgot_and_reset_password_and_rbac(auth_client):
     )
     assert allowed.status_code == 200
     assert allowed.json()["user"] == "grace@cbham.ai"
+
+
+def test_production_settings_reject_unsafe_defaults():
+    from pydantic import ValidationError
+
+    from app.core.config import Settings
+
+    with pytest.raises(ValidationError, match="JWT_SECRET_KEY"):
+        Settings(
+            _env_file=None,
+            APP_ENV="production",
+            DEBUG=False,
+            JWT_SECRET_KEY="short-secret",
+        )
+
+    with pytest.raises(ValidationError, match="DEBUG must be false"):
+        Settings(
+            _env_file=None,
+            APP_ENV="production",
+            DEBUG=True,
+            JWT_SECRET_KEY="a" * 64,
+        )
+
+    with pytest.raises(ValidationError, match="Wildcard CORS"):
+        Settings(
+            _env_file=None,
+            APP_ENV="production",
+            DEBUG=False,
+            JWT_SECRET_KEY="a" * 64,
+            CORS_ORIGINS="*",
+        )
+
+    safe = Settings(
+        _env_file=None,
+        APP_ENV="production",
+        DEBUG=False,
+        JWT_SECRET_KEY="a" * 64,
+        CORS_ORIGINS="https://cbham.example",
+    )
+    assert safe.cors_origin_list == ["https://cbham.example"]
+
+
+def test_access_token_extra_claims_cannot_override_reserved_claims():
+    import jwt
+
+    from app.core.config import settings
+    from app.core.security import create_access_token, decode_token
+
+    token = create_access_token(
+        subject="user-123",
+        role="researcher",
+        extra_claims={"tenant": "research"},
+    )
+    payload = decode_token(token)
+    assert payload["sub"] == "user-123"
+    assert payload["role"] == "researcher"
+    assert payload["type"] == "access"
+    assert payload["tenant"] == "research"
+
+    for reserved in ("sub", "role", "type", "iat", "exp", "jti"):
+        with pytest.raises(ValueError, match="reserved JWT claims"):
+            create_access_token(
+                subject="user-123",
+                role="researcher",
+                extra_claims={reserved: "attacker-controlled"},
+            )
