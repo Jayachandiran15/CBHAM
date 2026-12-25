@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import List
-from pydantic import field_validator
+
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 ROOT_DIR = Path(__file__).resolve().parents[3]
@@ -64,12 +65,30 @@ class Settings(BaseSettings):
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
-    def normalize_cors(cls, v: str) -> str:
-        return v.strip()
+    def normalize_cors(cls, value: str) -> str:
+        return value.strip()
+
+    @model_validator(mode="after")
+    def validate_production_security(self) -> "Settings":
+        """Reject unsafe development defaults when deploying in production."""
+        if self.APP_ENV.strip().lower() == "production":
+            if len(self.JWT_SECRET_KEY) < 32:
+                raise ValueError(
+                    "JWT_SECRET_KEY must contain at least 32 characters in production."
+                )
+            if self.JWT_SECRET_KEY == (
+                "dev-only-change-before-production-cbham-secret-key-2026"
+            ):
+                raise ValueError("The development JWT secret cannot be used in production.")
+            if self.DEBUG:
+                raise ValueError("DEBUG must be false in production.")
+            if "*" in self.cors_origin_list:
+                raise ValueError("Wildcard CORS origins are not allowed in production.")
+        return self
 
     @property
     def cors_origin_list(self) -> List[str]:
-        return [o.strip() for o in self.CORS_ORIGINS.split(",") if o.strip()]
+        return [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
 
 
 settings = Settings()
