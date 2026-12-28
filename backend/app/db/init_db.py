@@ -50,7 +50,7 @@ DEFAULT_MODELS = [
 ]
 
 
-def seed_reference_data(db: Session) -> None:
+def seed_reference_data(db: Session, commit: bool = True) -> None:
     """Idempotently seed default RBAC roles and registered LLM model definitions."""
     for role_data in DEFAULT_ROLES:
         exists = db.scalar(select(Role).where(Role.name == role_data["name"]))
@@ -67,4 +67,7 @@ def seed_reference_data(db: Session) -> None:
         if not exists:
             db.add(LLMModel(**model_data))
 
-    db.commit()
+    if commit:
+        db.commit()
+    else:
+        db.flush()

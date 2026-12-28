@@ -12,6 +12,8 @@ import {
 import "@xyflow/react/dist/style.css";
 
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { StatusBadge } from "@/components/ui/TelemetryMotion";
 import { cbhamApi } from "@/lib/api";
 import type { ExperimentSummary } from "@/types/cbham";
@@ -30,6 +32,7 @@ const NODE_COLORS: Record<string, string> = {
 const ALL_NODE_TYPES = Object.keys(NODE_COLORS);
 
 export default function KnowledgeGraphPage() {
+  const { user } = useAuth();
   const [experiments, setExperiments] = useState<ExperimentSummary[]>([]);
   const [selectedExpId, setSelectedExpId] = useState<string>("");
   const [rawNodes, setRawNodes] = useState<
@@ -51,6 +54,7 @@ export default function KnowledgeGraphPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!user) return;
     cbhamApi
       .listExperiments()
       .then((exps) => {
@@ -59,8 +63,8 @@ export default function KnowledgeGraphPage() {
           setSelectedExpId(exps[0].id);
         }
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Sign in to inspect graphs."));
-  }, []);
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load experiments."));
+  }, [user]);
 
   const loadGraph = useCallback(async (expId: string, queryText: string, types: string[]) => {
     if (!expId) return;
@@ -141,6 +145,7 @@ export default function KnowledgeGraphPage() {
       title="Knowledge Graph Explorer"
       subtitle="Neo4j Provenance & Claim-Evidence-Bias Topology"
     >
+      <AuthGate>
       <div className="mb-4 flex flex-wrap items-center justify-between gap-4 cbham-panel p-4">
         <div className="flex flex-wrap items-center gap-3">
           <select
@@ -246,6 +251,7 @@ export default function KnowledgeGraphPage() {
           )}
         </div>
       </div>
+      </AuthGate>
     </AppShell>
   );
 }

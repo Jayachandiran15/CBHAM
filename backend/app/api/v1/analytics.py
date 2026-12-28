@@ -9,7 +9,7 @@ from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.analytics import BiasResult, ExperimentMetric
 from app.models.auth import User
-from app.models.experiment import Experiment, LLMModel, Response
+from app.models.experiment import Experiment, LLMModel, Prompt, PromptVariant, Response
 from app.models.verification import Claim, HallucinationResult
 
 router = APIRouter(prefix="/analytics", tags=["Analytics"])
@@ -94,10 +94,23 @@ def get_model_comparison(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
-    rows = db.execute(
+    role_name = current_user.role.name if current_user.role else ""
+    stmt = (
         select(ExperimentMetric, LLMModel)
         .join(LLMModel, ExperimentMetric.model_id == LLMModel.id)
-    ).all()
+        .join(Experiment, ExperimentMetric.experiment_id == Experiment.id)
+    )
+    resp_stmt = (
+        select(Response)
+        .join(PromptVariant, Response.prompt_variant_id == PromptVariant.id)
+        .join(Prompt, PromptVariant.prompt_id == Prompt.id)
+        .join(Experiment, Prompt.experiment_id == Experiment.id)
+    )
+    if role_name != "admin":
+        stmt = stmt.where(Experiment.owner_id == current_user.id)
+        resp_stmt = resp_stmt.where(Experiment.owner_id == current_user.id)
+
+    rows = db.execute(stmt).all()
 
     grouped: Dict[str, List[ExperimentMetric]] = defaultdict(list)
     meta: Dict[str, LLMModel] = {}
@@ -106,8 +119,7 @@ def get_model_comparison(
         grouped[key].append(met)
         meta[key] = model
 
-    # Also compute latency & token averages from responses
-    resp_rows = db.scalars(select(Response)).all()
+    resp_rows = db.scalars(resp_stmt).all()
     resp_by_model: Dict[str, List[Response]] = defaultdict(list)
     for r in resp_rows:
         resp_by_model[str(r.model_id)].append(r)
@@ -141,7 +153,12 @@ def get_bias_distribution(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
-    rows = db.scalars(select(BiasResult)).all()
+    role_name = current_user.role.name if current_user.role else ""
+    stmt = select(BiasResult).join(Experiment, BiasResult.experiment_id == Experiment.id)
+    if role_name != "admin":
+        stmt = stmt.where(Experiment.owner_id == current_user.id)
+
+    rows = db.scalars(stmt).all()
     grouped: Dict[str, List[BiasResult]] = defaultdict(list)
     for row in rows:
         grouped[row.bias_category].append(row)
@@ -164,12 +181,17 @@ def get_hallucination_trends(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ) -> List[Dict[str, Any]]:
-    rows = db.execute(
+    role_name = current_user.role.name if current_user.role else ""
+    stmt = (
         select(ExperimentMetric, Experiment)
         .join(Experiment, ExperimentMetric.experiment_id == Experiment.id)
         .where(ExperimentMetric.model_id.is_(None))
         .order_by(Experiment.created_at.asc())
-    ).all()
+    )
+    if role_name != "admin":
+        stmt = stmt.where(Experiment.owner_id == current_user.id)
+
+    rows = db.execute(stmt).all()
 
     return [
         {

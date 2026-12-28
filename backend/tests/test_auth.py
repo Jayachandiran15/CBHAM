@@ -200,3 +200,51 @@ def test_forgot_and_reset_password_and_rbac(auth_client):
     )
     assert allowed.status_code == 200
     assert allowed.json()["user"] == "grace@cbham.ai"
+
+
+def test_production_settings_and_supabase_url_normalization():
+    from pydantic import ValidationError
+    from app.core.config import Settings, normalize_postgres_url
+    from app.core.security import create_access_token
+
+    with pytest.raises(ValidationError, match="JWT_SECRET_KEY"):
+        Settings(
+            _env_file=None,
+            APP_ENV="production",
+            DEBUG=False,
+            JWT_SECRET_KEY="short-secret",
+        )
+
+    with pytest.raises(ValidationError, match="DEBUG must be false"):
+        Settings(
+            _env_file=None,
+            APP_ENV="production",
+            DEBUG=True,
+            JWT_SECRET_KEY="a" * 64,
+        )
+
+    with pytest.raises(ValidationError, match="Wildcard CORS"):
+        Settings(
+            _env_file=None,
+            APP_ENV="production",
+            DEBUG=False,
+            JWT_SECRET_KEY="a" * 64,
+            CORS_ORIGINS="*",
+        )
+
+    with pytest.raises(ValueError, match="reserved JWT claims"):
+        create_access_token("user-1", "researcher", extra_claims={"role": "admin"})
+
+    # Supabase postgres:// normalization and SSL enforcement
+    supa_url = normalize_postgres_url(
+        "postgres://postgres.projref:secret@aws-0-us-east-1.pooler.supabase.com:6543/postgres"
+    )
+    assert supa_url.startswith("postgresql+psycopg2://")
+    assert "sslmode=require" in supa_url
+
+    supa_settings = Settings(
+        _env_file=None,
+        SUPABASE_DB_URL="postgresql://postgres:pw@db.xyz.supabase.co:5432/postgres",
+    )
+    assert supa_settings.is_supabase_configured is True
+    assert supa_settings.effective_database_url.endswith("sslmode=require")

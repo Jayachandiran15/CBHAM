@@ -336,8 +336,14 @@ async def run_experiment(
             use_sandbox_fallback=payload.use_sandbox_fallback,
         )
     except ProviderConfigError as exc:
+        db.commit()
         raise HTTPException(
             status_code=status.HTTP_424_FAILED_DEPENDENCY, detail=str(exc)
+        )
+    except Exception as exc:
+        db.commit()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)
         )
 
     await ws_manager.broadcast(

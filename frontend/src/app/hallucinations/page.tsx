@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
 import { StatusBadge, TelemetryPanel } from "@/components/ui/TelemetryMotion";
 import { cbhamApi } from "@/lib/api";
 
@@ -34,6 +35,7 @@ export default function HallucinationsPage() {
       title="Hallucination Analysis"
       subtitle="Atomic Claim Extraction, Qdrant Vector Retrieval & NLI Verdicts"
     >
+      <AuthGate>
       <form onSubmit={handleAnalyze} className="cbham-panel p-6 space-y-4">
         <p className="cbham-label">Inspect Model Response Text</p>
         <textarea
@@ -128,6 +130,7 @@ export default function HallucinationsPage() {
           </div>
         </>
       ) : null}
+      </AuthGate>
     </AppShell>
   );
 }

@@ -10,6 +10,7 @@ from argon2.exceptions import VerifyMismatchError
 from app.core.config import settings
 
 _hasher = PasswordHasher()
+_RESERVED_JWT_CLAIMS = frozenset({"sub", "role", "type", "iat", "exp", "jti"})
 
 
 def hash_password(password: str) -> str:
@@ -34,15 +35,20 @@ def create_access_token(
 ) -> str:
     now = datetime.now(timezone.utc)
     expires = now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)
+    if extra_claims:
+        reserved = _RESERVED_JWT_CLAIMS.intersection(extra_claims)
+        if reserved:
+            names = ", ".join(sorted(reserved))
+            raise ValueError(f"extra_claims cannot override reserved JWT claims: {names}")
+
     payload: Dict[str, Any] = {
+        **(extra_claims or {}),
         "sub": subject,
         "role": role,
         "type": "access",
         "iat": int(now.timestamp()),
         "exp": int(expires.timestamp()),
     }
-    if extra_claims:
-        payload.update(extra_claims)
     return jwt.encode(payload, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
 
 

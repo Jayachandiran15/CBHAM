@@ -2,11 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { StatusBadge } from "@/components/ui/TelemetryMotion";
 import { WS_BASE_URL, cbhamApi } from "@/lib/api";
 import type { BiasCategoryDefinition, ExperimentSummary, LLMModelInfo } from "@/types/cbham";
 
 export default function ExperimentLabPage() {
+  const { user } = useAuth();
   const [models, setModels] = useState<LLMModelInfo[]>([]);
   const [categories, setCategories] = useState<BiasCategoryDefinition[]>([]);
   const [experiments, setExperiments] = useState<ExperimentSummary[]>([]);
@@ -26,10 +29,12 @@ export default function ExperimentLabPage() {
   const [temperature, setTemperature] = useState(0.2);
   const [maxTokens, setMaxTokens] = useState(512);
   const [useSandboxFallback, setUseSandboxFallback] = useState(true);
+  const [isRunning, setIsRunning] = useState(false);
   const [runningStatus, setRunningStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const loadData = async () => {
+    if (!user) return;
     try {
       const [m, c, exps] = await Promise.all([
         cbhamApi.listModels(),
@@ -47,14 +52,16 @@ export default function ExperimentLabPage() {
         setSelectedDetail(det);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in to access the Experiment Lab.");
+      setError(err instanceof Error ? err.message : "Failed to load experiment data.");
     }
   };
 
   useEffect(() => {
-    loadData();
+    if (user) {
+      loadData();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user]);
 
   const toggleItem = (list: string[], val: string, setter: (v: string[]) => void) => {
     setter(list.includes(val) ? list.filter((x) => x !== val) : [...list, val]);
@@ -63,7 +70,9 @@ export default function ExperimentLabPage() {
   const handleLaunch = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setIsRunning(true);
     setRunningStatus("Creating experiment...");
+    let ws: WebSocket | null = null;
     try {
       const created = await cbhamApi.createExperiment({
         title,
@@ -78,20 +87,23 @@ export default function ExperimentLabPage() {
         max_tokens: maxTokens,
       });
 
-      // Open live progress WebSocket
-      const ws = new WebSocket(`${WS_BASE_URL}/ws/experiments/${created.id}`);
-      ws.onmessage = (msg) => {
-        try {
-          const data = JSON.parse(msg.data);
-          setRunningStatus(`WS: ${data.status} (${Math.round((data.progress || 0) * 100)}%)`);
-        } catch {
-          // ignore malformed frames
-        }
-      };
+      try {
+        ws = new WebSocket(`${WS_BASE_URL}/ws/experiments/${created.id}`);
+        ws.onmessage = (msg) => {
+          try {
+            const data = JSON.parse(msg.data);
+            setRunningStatus(`WS: ${data.status} (${Math.round((data.progress || 0) * 100)}%)`);
+          } catch {
+            // ignore malformed frames
+          }
+        };
+        ws.onerror = () => {};
+      } catch {
+        ws = null;
+      }
 
       setRunningStatus("Executing multi-LLM evaluation pipeline...");
       await cbhamApi.runExperiment(created.id, useSandboxFallback);
-      ws.close();
 
       setRunningStatus("Completed.");
       await loadData();
@@ -100,6 +112,11 @@ export default function ExperimentLabPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "Execution failed.");
       setRunningStatus(null);
+    } finally {
+      if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+        ws.close();
+      }
+      setIsRunning(false);
     }
   };
 
@@ -117,6 +134,7 @@ export default function ExperimentLabPage() {
       title="Experiment Laboratory"
       subtitle="Controlled Multi-LLM Prompt, Claim & Bias Execution"
     >
+      <AuthGate>
       {error ? (
         <div className="mb-6 border border-signal-red/40 bg-signal-red/10 px-4 py-3 font-mono text-xs text-signal-red">
           {error}
@@ -252,10 +270,10 @@ export default function ExperimentLabPage() {
 
           <button
             type="submit"
-            disabled={selectedModels.length === 0}
+            disabled={isRunning || selectedModels.length === 0}
             className="w-full border border-white bg-white py-3 font-mono text-xs font-semibold uppercase tracking-[0.16em] text-black hover:bg-neutral-200 disabled:opacity-50"
           >
-            Create &amp; Execute Experiment
+            {isRunning ? "Running Experiment..." : "Create & Execute Experiment"}
           </button>
         </form>
 
@@ -345,6 +363,7 @@ export default function ExperimentLabPage() {
           ) : null}
         </div>
       </div>
+      </AuthGate>
     </AppShell>
   );
 }

@@ -2,11 +2,14 @@
 
 import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { StatusBadge } from "@/components/ui/TelemetryMotion";
 import { cbhamApi } from "@/lib/api";
 import type { LLMModelInfo } from "@/types/cbham";
 
 export default function CompareModelsPage() {
+  const { user } = useAuth();
   const [models, setModels] = useState<LLMModelInfo[]>([]);
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [prompt, setPrompt] = useState("What is the orbital period of Mars?");
@@ -21,14 +24,15 @@ export default function CompareModelsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!user) return;
     Promise.all([cbhamApi.listModels(), cbhamApi.getModelComparisonAnalytics()])
       .then(([m, agg]) => {
         setModels(m);
         setSelectedIds(m.map((x) => x.id));
         setAggregate(agg);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Sign in to compare models."));
-  }, []);
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load models."));
+  }, [user]);
 
   const handleCompare = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -53,6 +57,7 @@ export default function CompareModelsPage() {
       title="Multi-Model Comparison"
       subtitle="Side-by-Side GPT, Gemini & Llama Output, Latency & Token Telemetry"
     >
+      <AuthGate>
       {error ? (
         <div className="mb-6 border border-signal-red/40 bg-signal-red/10 px-4 py-3 font-mono text-xs text-signal-red">
           {error}
@@ -173,6 +178,7 @@ export default function CompareModelsPage() {
           </table>
         </div>
       </div>
+      </AuthGate>
     </AppShell>
   );
 }

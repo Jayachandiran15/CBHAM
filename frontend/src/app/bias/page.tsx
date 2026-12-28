@@ -3,10 +3,13 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { cbhamApi } from "@/lib/api";
 import type { BiasCategoryDefinition } from "@/types/cbham";
 
 export default function BiasHubPage() {
+  const { user } = useAuth();
   const [categories, setCategories] = useState<BiasCategoryDefinition[]>([]);
   const [comparison, setComparison] = useState<
     Awaited<ReturnType<typeof cbhamApi.listBiasComparison>>
@@ -14,19 +17,21 @@ export default function BiasHubPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!user) return;
     Promise.all([cbhamApi.listBiasCategories(), cbhamApi.listBiasComparison()])
       .then(([cats, comp]) => {
         setCategories(cats);
         setComparison(comp);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Sign in to view bias evaluators."));
-  }, []);
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load bias evaluators."));
+  }, [user]);
 
   return (
     <AppShell
       title="Cognitive Bias Analysis"
       subtitle="Seven Independent Controlled-Perturbation Evaluators"
     >
+      <AuthGate>
       <div className="mb-6 border border-hairline bg-carbon p-5 text-xs leading-relaxed text-neutral-300">
         <span className="font-mono uppercase text-signal-blue mr-2">METHODOLOGY NOTE:</span>
         Each category implements a dedicated baseline vs. experimental prompt
@@ -71,6 +76,7 @@ export default function BiasHubPage() {
           );
         })}
       </div>
+      </AuthGate>
     </AppShell>
   );
 }

@@ -179,6 +179,14 @@ export const authApi = {
 };
 
 export const cbhamApi = {
+  getHealthDependencies: () =>
+    apiRequest<{
+      database: { connected: boolean; provider: string; detail: string };
+      qdrant: { mode: string; collection: string };
+      neo4j: { connected: boolean };
+      redis: { connected: boolean };
+    }>("/health/dependencies", {}, false),
+
   listModels: () => apiRequest<LLMModelInfo[]>("/models"),
   testModelConnection: (provider: string, model_name?: string) =>
     apiRequest<{

@@ -54,11 +54,16 @@ def sec_client():
 def test_security_headers_isolation_and_secret_non_exposure(sec_client):
     client = sec_client
 
-    # Security headers present
+    # Security headers & dependency probe present
     h = client.get("/api/v1/health")
     assert h.headers.get("x-content-type-options") == "nosniff"
     assert h.headers.get("x-frame-options") == "DENY"
     assert "strict-origin" in (h.headers.get("referrer-policy") or "")
+
+    deps = client.get("/api/v1/health/dependencies")
+    assert deps.status_code == 200
+    assert "database" in deps.json()
+    assert "qdrant" in deps.json()
 
     # Register two distinct users
     u1 = client.post(
@@ -93,6 +98,9 @@ def test_security_headers_isolation_and_secret_non_exposure(sec_client):
     ).json()
     assert client.get(f"/api/v1/experiments/{exp['id']}", headers=h2).status_code == 403
     assert client.get(f"/api/v1/graph/experiment/{exp['id']}", headers=h2).status_code == 403
+    assert client.get("/api/v1/analytics/model-comparison", headers=h2).json() == []
+    assert client.get("/api/v1/analytics/bias-distribution", headers=h2).json() == []
+    assert client.get("/api/v1/reports", headers=h2).json() == []
 
     # Untrusted HTML/script sanitization
     sanitized = sanitize_external_text("<script>alert(1)</script>Mars orbits in 687 days.")

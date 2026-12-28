@@ -1,16 +1,23 @@
-from typing import Generator
+from typing import Any, Dict, Generator
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core.config import settings
 
-engine = create_engine(
-    settings.DATABASE_URL,
-    pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
-    future=True,
-)
+_db_url = settings.effective_database_url
+_engine_kwargs: Dict[str, Any] = {
+    "pool_pre_ping": True,
+    "future": True,
+}
+
+if _db_url.startswith("sqlite"):
+    _engine_kwargs["connect_args"] = {"check_same_thread": False}
+else:
+    _engine_kwargs["pool_size"] = 10
+    _engine_kwargs["max_overflow"] = 20
+    _engine_kwargs["pool_recycle"] = 300
+
+engine = create_engine(_db_url, **_engine_kwargs)
 
 SessionLocal = sessionmaker(
     autocommit=False,
@@ -34,7 +41,7 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def check_db_connection() -> bool:
-    """Verify PostgreSQL connectivity."""
+    """Verify PostgreSQL / Supabase connectivity."""
     with engine.connect() as conn:
         conn.execute(text("SELECT 1"))
     return True

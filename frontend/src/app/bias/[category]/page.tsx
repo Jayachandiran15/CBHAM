@@ -4,11 +4,14 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { TelemetryPanel } from "@/components/ui/TelemetryMotion";
 import { cbhamApi } from "@/lib/api";
 import type { BiasCategoryDefinition } from "@/types/cbham";
 
 export default function BiasCategoryDetailPage() {
+  const { user } = useAuth();
   const params = useParams<{ category: string }>();
   const categoryKey = String(params?.category || "anchoring");
 
@@ -29,6 +32,7 @@ export default function BiasCategoryDetailPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!user) return;
     Promise.all([
       cbhamApi.listBiasCategories(),
       cbhamApi.listBiasComparison(categoryKey),
@@ -38,7 +42,7 @@ export default function BiasCategoryDetailPage() {
         setComparisons(comps);
       })
       .catch((err) => setError(err instanceof Error ? err.message : "Failed to load category."));
-  }, [categoryKey]);
+  }, [categoryKey, user]);
 
   const handleRun = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,6 +69,7 @@ export default function BiasCategoryDetailPage() {
       title={spec ? spec.name : `Bias: ${categoryKey}`}
       subtitle="Category-Specific Experimental Design & Statistical Uncertainty"
     >
+      <AuthGate>
       <div className="mb-4">
         <Link
           href="/bias"
@@ -236,6 +241,7 @@ export default function BiasCategoryDetailPage() {
           </div>
         </div>
       </div>
+      </AuthGate>
     </AppShell>
   );
 }

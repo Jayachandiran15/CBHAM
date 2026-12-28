@@ -32,12 +32,18 @@ Copy `.env.example` to `.env` and fill in database credentials and any LLM provi
 Copy-Item .env.example .env
 ```
 
-### 2. PostgreSQL Bootstrap & Migrations
-Run the SQL bootstrap script as a PostgreSQL superuser, then run Alembic migrations:
+### 2. PostgreSQL / Supabase Bootstrap & Migrations
+**Option A — Local PostgreSQL**: Run the SQL bootstrap script as a PostgreSQL superuser, then run Alembic migrations:
 ```powershell
 psql -U postgres -f backend/scripts/bootstrap_postgres.sql
 cd backend
-.\.venv\Scripts\alembic.exe upgrade head
+.\.venv\Scripts\python.exe -m alembic upgrade head
+```
+
+**Option B — Supabase (Hosted PostgreSQL)**: Set `SUPABASE_DB_URL` (from *Supabase Project Settings → Database → Connection String*, URI format) in `.env` — CBHAM automatically normalizes `postgres://` and enforces `sslmode=require` — then apply migrations:
+```powershell
+cd backend
+.\.venv\Scripts\python.exe -m alembic upgrade head
 ```
 
 ### 3. Start Backend API

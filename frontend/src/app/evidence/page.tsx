@@ -2,10 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { StatusBadge } from "@/components/ui/TelemetryMotion";
 import { cbhamApi } from "@/lib/api";
 
 export default function EvidenceExplorerPage() {
+  const { user } = useAuth();
   const [query, setQuery] = useState("");
   const [items, setItems] = useState<
     Awaited<ReturnType<typeof cbhamApi.listEvidence>>
@@ -19,12 +22,14 @@ export default function EvidenceExplorerPage() {
         setItems(res);
         setError(null);
       })
-      .catch((err) => setError(err instanceof Error ? err.message : "Sign in to browse evidence."));
+      .catch((err) => setError(err instanceof Error ? err.message : "Failed to load evidence."));
   };
 
   useEffect(() => {
-    loadEvidence("");
-  }, []);
+    if (user) {
+      loadEvidence("");
+    }
+  }, [user]);
 
   const onSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -36,6 +41,7 @@ export default function EvidenceExplorerPage() {
       title="Evidence Explorer"
       subtitle="Qdrant Vector Corpus, Source Metadata & Passage Inspection"
     >
+      <AuthGate>
       <form onSubmit={onSearch} className="cbham-panel p-5 flex flex-wrap gap-3">
         <input
           type="text"
@@ -82,6 +88,7 @@ export default function EvidenceExplorerPage() {
           </div>
         ))}
       </div>
+      </AuthGate>
     </AppShell>
   );
 }

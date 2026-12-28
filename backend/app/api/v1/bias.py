@@ -10,7 +10,7 @@ from app.engines.prompt import generate_controlled_variants
 from app.llm import LLMRequest, ProviderConfigError, ProviderExecutionError, llm_registry
 from app.models.analytics import BiasResult
 from app.models.auth import User
-from app.models.experiment import LLMModel
+from app.models.experiment import Experiment, LLMModel
 from app.schemas.bias import (
     BiasAnalyzeRequest,
     BiasCategorySpecOut,
@@ -122,12 +122,16 @@ def get_bias_comparison(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
+    role_name = current_user.role.name if current_user.role else ""
     stmt = (
         select(BiasResult, LLMModel)
         .join(LLMModel, BiasResult.model_id == LLMModel.id)
+        .join(Experiment, BiasResult.experiment_id == Experiment.id)
         .order_by(BiasResult.created_at.desc())
         .limit(limit)
     )
+    if role_name != "admin":
+        stmt = stmt.where(Experiment.owner_id == current_user.id)
     if category:
         stmt = stmt.where(BiasResult.bias_category == category.strip().lower())
 

@@ -39,7 +39,15 @@ def list_reports(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    rows = db.scalars(select(Report).order_by(Report.created_at.desc())).all()
+    role_name = current_user.role.name if current_user.role else ""
+    stmt = (
+        select(Report)
+        .join(Experiment, Report.experiment_id == Experiment.id)
+        .order_by(Report.created_at.desc())
+    )
+    if role_name != "admin":
+        stmt = stmt.where(Experiment.owner_id == current_user.id)
+    rows = db.scalars(stmt).all()
     return [
         ReportOut(
             id=r.id,
@@ -104,6 +112,15 @@ def generate_report(
     )
 
 
+def _verify_report_access(db: Session, report: Report, user: User) -> None:
+    role_name = user.role.name if user.role else ""
+    if role_name == "admin":
+        return
+    exp = db.scalar(select(Experiment).where(Experiment.id == report.experiment_id))
+    if not exp or exp.owner_id != user.id:
+        raise HTTPException(status_code=403, detail="Forbidden report access.")
+
+
 @router.get("/{report_id}", response_model=ReportOut)
 def get_report(
     report_id: uuid.UUID,
@@ -113,6 +130,7 @@ def get_report(
     report = db.scalar(select(Report).where(Report.id == report_id))
     if not report:
         raise HTTPException(status_code=404, detail="Report not found.")
+    _verify_report_access(db, report, current_user)
     return ReportOut(
         id=report.id,
         experiment_id=report.experiment_id,
@@ -132,6 +150,7 @@ def download_report(
     report = db.scalar(select(Report).where(Report.id == report_id))
     if not report:
         raise HTTPException(status_code=404, detail="Report not found.")
+    _verify_report_access(db, report, current_user)
     path = Path(report.file_path)
     if not path.exists():
         raise HTTPException(status_code=404, detail="Report artifact file not found on disk.")

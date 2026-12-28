@@ -2,10 +2,13 @@
 
 import React, { useEffect, useState } from "react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AuthGate } from "@/components/auth/AuthGate";
+import { useAuth } from "@/components/auth/AuthProvider";
 import { cbhamApi, downloadBlob } from "@/lib/api";
 import type { ExperimentSummary } from "@/types/cbham";
 
 export default function ReportsPage() {
+  const { user } = useAuth();
   const [experiments, setExperiments] = useState<ExperimentSummary[]>([]);
   const [reports, setReports] = useState<
     Awaited<ReturnType<typeof cbhamApi.listReports>>
@@ -16,6 +19,7 @@ export default function ReportsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const loadAll = async () => {
+    if (!user) return;
     try {
       const [exps, reps] = await Promise.all([
         cbhamApi.listExperiments(),
@@ -27,14 +31,16 @@ export default function ReportsPage() {
         setSelectedExpId(exps[0].id);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign in to generate reports.");
+      setError(err instanceof Error ? err.message : "Failed to load reports.");
     }
   };
 
   useEffect(() => {
-    loadAll();
+    if (user) {
+      loadAll();
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user]);
 
   const handleGenerate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,6 +62,7 @@ export default function ReportsPage() {
       title="Research Reports"
       subtitle="Export Audit-Grade PDF & CSV Reliability Documentation"
     >
+      <AuthGate>
       {error ? (
         <div className="mb-6 border border-signal-red/40 bg-signal-red/10 px-4 py-3 font-mono text-xs text-signal-red">
           {error}
@@ -142,6 +149,7 @@ export default function ReportsPage() {
           </table>
         </div>
       </div>
+      </AuthGate>
     </AppShell>
   );
 }
